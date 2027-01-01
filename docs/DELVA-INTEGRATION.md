@@ -31,7 +31,7 @@ This document records the ownership boundaries and the first secure connection b
 
 ## First backend proxy delivered
 
-FlowvaMarket backend now mounts `/api/delva`. The authenticated Flowva frontend requests a 60-second single-use ticket at `POST /api/delva/session-ticket`; the DELVA frontend redeems it at `POST /api/delva/session-exchange` for a 10-minute token scoped to DELVA. The exchange ticket is consumed atomically in Upstash Redis. The scoped token cannot be used for unrelated Flowva routes.
+FlowvaMarket backend now mounts `/api/delva`. The authenticated Flowva frontend requests a 60-second single-use ticket at `POST /api/delva/session-ticket`, passed only in the URL fragment (not a query string); the DELVA frontend redeems it at `POST /api/delva/session-exchange` for a 10-minute token scoped to DELVA. The exchange ticket is consumed atomically in Upstash Redis. The scoped token cannot be used for unrelated Flowva routes.
 
 The DELVA frontend now calls FlowvaMarket for assistant, engine status, generation submission, status polling and video retrieval. It no longer calls the private DELVA API directly.
 
