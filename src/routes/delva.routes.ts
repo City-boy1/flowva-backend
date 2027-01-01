@@ -1,0 +1,140 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { Readable } from 'node:stream';
+import { authenticate } from '../middleware/auth.js';
+import { AppError } from '../middleware/errorHandler.js';
+import { generalRateLimit, uploadRateLimit } from '../middleware/rateLimiter.js';
+import getRedis from '../db/redis.js';
+
+const router = Router();
+const maxUploadBytes = Number(process.env.DELVA_MAX_UPLOAD_MB || 15) * 1024 * 1024;
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: maxUploadBytes, files: 1, fields: 12, parts: 14 },
+  fileFilter(_req, file, callback) {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)) {
+      return callback(new AppError('Use a PNG, JPEG or WebP image.', 415));
+    }
+    callback(null, true);
+  },
+});
+
+function delvaConfig() {
+  const baseUrl = process.env.DELVA_API_BASE_URL?.replace(/\\/+$/, '');
+  const token = process.env.DELVA_API_TOKEN;
+  if (!baseUrl || !token) {
+    throw new AppError('DELVA is not configured on the Flowva server yet.', 503);
+  }
+  return { baseUrl, token };
+}
+
+function ensureGenerationEnabled() {
+  if (process.env.DELVA_GENERATION_ENABLED !== 'true') {
+    throw new AppError('DELVA generation is not enabled yet. Credits and usage controls must be connected first.', 503);
+  }
+}
+
+async function callDelva(path: string, init: RequestInit, timeoutMs = 30_000): Promise<Response> {
+  const { baseUrl, token } = delvaConfig();
+  try {
+    return await fetch(baseUrl + path, {
+      ...init,
+      headers: {
+        ...(init.headers || {}),
+        Authorization: `Bearer ${token}`,
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    throw new AppError('DELVA is temporarily unreachable. Please try again.', 503);
+  }
+}
+
+async function readDelvaJson(response: Response): Promise<any> {
+  let payload: any = null;
+  try { payload = await response.json(); } catch { /* handled below */ }
+  if (!response.ok) {
+    const status = response.status >= 500 ? 503 : response.status;
+    throw new AppError(
+      status >= 500 ? 'DELVA could not process the request. Please try again.' :
+        (typeof payload?.error === 'string' ? payload.error : 'DELVA rejected the request.'),
+      status,
+    );
+  }
+  return payload;
+}
+
+async function assertJobOwner(promptId: string, userId: string): Promise<void> {
+  const owner = await getRedis().get<string>(`flowva:delva:job-owner:${promptId}`);
+  if (!owner || owner !== userId) throw new AppError('Generation not found.', 404);
+}
+
+async function rememberJobOwner(promptId: string, userId: string): Promise<void> {
+  await getRedis().set(`flowva:delva:job-owner:${promptId}`, userId, { ex: 86400 });
+}
+
+router.use(authenticate);
+router.use((_req, _res, next) => {
+  try { ensureGenerationEnabled(); next(); } catch (error) { next(error); }
+});
+
+router.post('/text-to-video', generalRateLimit, async (req, res, next) => {
+  try {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(req.body || {})) {
+      if (typeof value === 'string' || typeof value === 'number') form.append(key, String(value));
+    }
+    const response = await callDelva('/api/v1/generations/text-to-video', { method: 'POST', body: form });
+    const job = await readDelvaJson(response);
+    if (typeof job?.promptId !== 'string' || !job.promptId) throw new AppError('DELVA returned an invalid job reference.', 502);
+    await rememberJobOwner(job.promptId, req.user!.id);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(202).json({ success: true, data: job });
+  } catch (error) { next(error); }
+});
+
+router.post('/image-to-video', uploadRateLimit, upload.single('image'), async (req, res, next) => {
+  try {
+    if (!req.file) throw new AppError('An image is required for Image-to-Video.', 400);
+    const form = new FormData();
+    for (const [key, value] of Object.entries(req.body || {})) {
+      if (typeof value === 'string' || typeof value === 'number') form.append(key, String(value));
+    }
+    form.append('image', new Blob([req.file.buffer], { type: req.file.mimetype }), req.file.originalname || 'source-image');
+    const response = await callDelva('/api/v1/generations/image-to-video', { method: 'POST', body: form });
+    const job = await readDelvaJson(response);
+    if (typeof job?.promptId !== 'string' || !job.promptId) throw new AppError('DELVA returned an invalid job reference.', 502);
+    await rememberJobOwner(job.promptId, req.user!.id);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(202).json({ success: true, data: job });
+  } catch (error) { next(error); }
+});
+
+router.get('/:promptId/video', generalRateLimit, async (req, res, next) => {
+  try {
+    const promptId = String(req.params.promptId);
+    await assertJobOwner(promptId, req.user!.id);
+    const response = await callDelva(`/api/v1/generations/${encodeURIComponent(promptId)}/video`, { method: 'GET' }, 120_000);
+    if (!response.ok || !response.body) {
+      throw new AppError(response.status >= 500 ? 'Generated video is temporarily unavailable.' : 'Generated video was not found.', response.status >= 500 ? 503 : response.status);
+    }
+    res.status(response.status);
+    res.setHeader('Content-Type', response.headers.get('content-type') || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    Readable.fromWeb(response.body as any).pipe(res);
+  } catch (error) { next(error); }
+});
+
+router.get('/:promptId', generalRateLimit, async (req, res, next) => {
+  try {
+    const promptId = String(req.params.promptId);
+    await assertJobOwner(promptId, req.user!.id);
+    const response = await callDelva(`/api/v1/generations/${encodeURIComponent(promptId)}`, { method: 'GET' });
+    const status = await readDelvaJson(response);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ success: true, data: status });
+  } catch (error) { next(error); }
+});
+
+export default router;
