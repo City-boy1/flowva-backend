@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { Readable } from 'node:stream';
-import { authenticate } from '../middleware/auth.js';
+import jwt from 'jsonwebtoken';
+import { verifyAccessToken } from '../utils/jwt.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { generalRateLimit, uploadRateLimit } from '../middleware/rateLimiter.js';
 import getRedis from '../db/redis.js';
@@ -28,9 +29,40 @@ function delvaConfig() {
   return { baseUrl, token };
 }
 
-function ensureGenerationEnabled() {
+function ensureGenerationEnabled(_req: any, _res: any, next: (error?: unknown) => void) {
   if (process.env.DELVA_GENERATION_ENABLED !== 'true') {
-    throw new AppError('DELVA generation is not enabled yet. Credits and usage controls must be connected first.', 503);
+    return next(new AppError('DELVA generation is not enabled yet. Credits and usage controls must be connected first.', 503));
+  }
+  next();
+}
+
+function authenticateDelva(req: any, _res: any, next: (error?: unknown) => void) {
+  const header = req.headers.authorization;
+  if (!header?.startsWith('Bearer ')) return next(new AppError('Authentication required.', 401));
+  const token = header.slice(7);
+
+  // Accept the normal Flowva access token for trusted FlowvaMarket clients.
+  try {
+    const payload = verifyAccessToken(token);
+    req.user = { id: payload.sub, email: payload.email, role: payload.role };
+    return next();
+  } catch { /* Try the short-lived, narrowly scoped editor hand-off token. */ }
+
+  const secret = process.env.DELVA_SESSION_SECRET;
+  if (!secret || secret.length < 32) return next(new AppError('Invalid or expired DELVA session.', 401));
+  try {
+    const payload = jwt.verify(token, secret, {
+      audience: 'delva-ai',
+      issuer: 'flowva-backend',
+    }) as jwt.JwtPayload;
+    if (payload.scope !== 'delva' || typeof payload.sub !== 'string' ||
+        typeof payload.email !== 'string' || typeof payload.role !== 'string') {
+      return next(new AppError('Invalid or expired DELVA session.', 401));
+    }
+    req.user = { id: payload.sub, email: payload.email, role: payload.role };
+    next();
+  } catch {
+    next(new AppError('Invalid or expired DELVA session.', 401));
   }
 }
 
@@ -73,12 +105,31 @@ async function rememberJobOwner(promptId: string, userId: string): Promise<void>
   await getRedis().set(`flowva:delva:job-owner:${promptId}`, userId, { ex: 86400 });
 }
 
-router.use(authenticate);
-router.use((_req, _res, next) => {
-  try { ensureGenerationEnabled(); next(); } catch (error) { next(error); }
+router.use(authenticateDelva);
+
+router.get('/engine/status', generalRateLimit, async (_req, res, next) => {
+  try {
+    const response = await callDelva('/api/v1/engine/status', { method: 'GET' });
+    const status = await readDelvaJson(response);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(status);
+  } catch (error) { next(error); }
 });
 
-router.post('/text-to-video', generalRateLimit, async (req, res, next) => {
+router.post('/assistant/compose', generalRateLimit, async (req, res, next) => {
+  try {
+    const response = await callDelva('/api/v1/assistant/compose', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req.body || {}),
+    });
+    const result = await readDelvaJson(response);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(result);
+  } catch (error) { next(error); }
+});
+
+router.post('/text-to-video', generalRateLimit, ensureGenerationEnabled, async (req, res, next) => {
   try {
     const form = new FormData();
     for (const [key, value] of Object.entries(req.body || {})) {
@@ -93,7 +144,7 @@ router.post('/text-to-video', generalRateLimit, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/image-to-video', uploadRateLimit, upload.single('image'), async (req, res, next) => {
+router.post('/image-to-video', uploadRateLimit, ensureGenerationEnabled, upload.single('image'), async (req, res, next) => {
   try {
     if (!req.file) throw new AppError('An image is required for Image-to-Video.', 400);
     const form = new FormData();
