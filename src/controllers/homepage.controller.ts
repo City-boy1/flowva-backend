@@ -17,7 +17,10 @@ export const homepageController = {
   }),
   search: asyncHandler(async (req: Request, res: Response) => {
     const query = typeof req.query.q === 'string' ? req.query.q : '';
-    if (!query.trim()) return res.json({ success: true, products: [] });
+    if (!query.trim()) {
+      res.json({ success: true, products: [] });
+      return;
+    }
     const products = await homepageService.searchTemplates(query, Number(req.query.limit) || 24);
     res.json({ success: true, products });
   }),
