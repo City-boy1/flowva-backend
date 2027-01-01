@@ -28,6 +28,7 @@ import jobRoutes      from './routes/job.routes.js';
 import contactRouter from './routes/contact.routes.js';
 import discordRoutes from './routes/discord.routes.js';
 import delvaRoutes from './routes/delva.routes.js';
+import delvaSessionRoutes from './routes/delva-session.routes.js';
 import { startPayoutWorker } from './queues/payout.queue.js';
 
 
@@ -59,6 +60,7 @@ const allowedOrigins = [
 // production frontend
 if (process.env.FRONTEND_URL) allowedOrigins.push(process.env.FRONTEND_URL);
 if (process.env.EDITOR_URL) allowedOrigins.push(process.env.EDITOR_URL);
+if (process.env.DELVA_FRONTEND_URL) allowedOrigins.push(process.env.DELVA_FRONTEND_URL);
 
 app.use(cors({
 
@@ -138,6 +140,7 @@ app.use('/api/tutorials', tutorialRoutes);
 app.use('/api/jobs',      jobRoutes);
 app.use('/api/contact', contactRouter);
 app.use('/api/discord', discordRoutes);
+app.use('/api/delva', delvaSessionRoutes);
 app.use('/api/delva', delvaRoutes);
 
 // Keep-alive for free tier (prevents cold starts killing long uploads)
