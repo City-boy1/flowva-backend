@@ -31,16 +31,24 @@ This document records the ownership boundaries and the first secure connection b
 
 ## First backend proxy delivered
 
-FlowvaMarket backend now mounts `/api/delva`:
+FlowvaMarket backend now mounts `/api/delva`. The authenticated Flowva frontend requests a 60-second single-use ticket at `POST /api/delva/session-ticket`; the DELVA frontend redeems it at `POST /api/delva/session-exchange` for a 10-minute token scoped to DELVA. The exchange ticket is consumed atomically in Upstash Redis. The scoped token cannot be used for unrelated Flowva routes.
+
+The DELVA frontend now calls FlowvaMarket for assistant, engine status, generation submission, status polling and video retrieval. It no longer calls the private DELVA API directly.
+
+The backend also exposes:
 
 | Method | Route | Purpose |
 |---|---|---|
+| POST | `/api/delva/session-ticket` | Issue a one-time sign-in ticket to an already authenticated Flowva user |
+| POST | `/api/delva/session-exchange` | Consume a ticket and issue a 10-minute DELVA-scoped session |
+| GET | `/api/delva/engine/status` | Check the private engine through the Flowva backend |
+| POST | `/api/delva/assistant/compose` | Compose a creative prompt through DELVA |
 | POST | `/api/delva/text-to-video` | Authenticated text-to-video request |
 | POST | `/api/delva/image-to-video` | Authenticated image-to-video request |
 | GET | `/api/delva/:promptId` | Status for a job owned by the signed-in user |
 | GET | `/api/delva/:promptId/video` | Stream a video for a job owned by the signed-in user |
 
-The Flowva backend forwards these requests to DELVA using its server-side bearer token. The proxy has upload validation and Flowva's existing rate-limit middleware. It returns a safe error if DELVA is unavailable.
+The Flowva backend forwards generation, assistant and engine requests to DELVA using its server-side bearer token. The proxy has upload validation and Flowva's existing rate-limit middleware. It returns a safe error if DELVA is unavailable.
 
 ### Required server environment
 
