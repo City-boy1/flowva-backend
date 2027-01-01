@@ -117,6 +117,19 @@ router.get('/engine/status', generalRateLimit, async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.post('/assistant/chat', generalRateLimit, async (req, res, next) => {
+  try {
+    const response = await callDelva('/api/v1/assistant/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req.body || {}),
+    });
+    const result = await readDelvaJson(response);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(result);
+  } catch (error) { next(error); }
+});
+
 router.post('/assistant/compose', generalRateLimit, async (req, res, next) => {
   try {
     const response = await callDelva('/api/v1/assistant/compose', {
