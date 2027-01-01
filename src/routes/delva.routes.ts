@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { Readable } from 'node:stream';
 import jwt from 'jsonwebtoken';
@@ -29,14 +30,14 @@ function delvaConfig() {
   return { baseUrl, token };
 }
 
-function ensureGenerationEnabled(_req: any, _res: any, next: (error?: unknown) => void) {
+function ensureGenerationEnabled(_req: Request, _res: Response, next: NextFunction) {
   if (process.env.DELVA_GENERATION_ENABLED !== 'true') {
     return next(new AppError('DELVA generation is not enabled yet. Credits and usage controls must be connected first.', 503));
   }
   next();
 }
 
-function authenticateDelva(req: any, _res: any, next: (error?: unknown) => void) {
+function authenticateDelva(req: Request, _res: Response, next: NextFunction) {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) return next(new AppError('Authentication required.', 401));
   const token = header.slice(7);
