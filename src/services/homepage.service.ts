@@ -34,6 +34,13 @@ export const homepageService = {
       where: { id: { in: creatorIds } }, select: { id: true, name: true, avatarUrl: true },
     }) : [];
     const creatorMap = new Map(creators.map(c => [c.id, c]));
+    const templateIds = recentTemplates.map((t: any) => String(t._id));
+    const [likeRows, ratingRows] = await Promise.all([
+      templateIds.length ? prisma.favourite.groupBy({ by: ['templateId'], where: { templateId: { in: templateIds } }, _count: { _all: true } }) : [],
+      templateIds.length ? prisma.templateRating.groupBy({ by: ['mongoTemplateId'], where: { mongoTemplateId: { in: templateIds } }, _avg: { score: true }, _count: { _all: true } }) : [],
+    ]);
+    const likeMap = new Map(likeRows.map(row => [row.templateId, row._count._all]));
+    const ratingMap = new Map(ratingRows.map(row => [row.mongoTemplateId, { average: row._avg.score, count: row._count._all }]));
 
     const categoryDocs = await Template.find({ status: 'APPROVED' }).select('category tags priceLocal currency creatorCountry').lean();
     const categoryStats = MARKET_CATEGORIES.map(category => {
@@ -54,7 +61,8 @@ export const homepageService = {
         id: String(t._id), title: t.title, thumbnailUrl: t.previewUrl ?? null,
         previewUrl: t.previewUrl ?? null, previewVideoUrl: t.previewVideoUrl ?? null,
         price: t.priceLocal, currency: t.currency, creator: creatorMap.get(String(t.creatorId)) ?? null,
-        salesCount: t.salesCount ?? 0, rating: t.rating ?? null, ratingCount: t.ratingCount ?? 0,
+        salesCount: t.salesCount ?? 0, likesCount: likeMap.get(String(t._id)) ?? 0,
+        rating: ratingMap.get(String(t._id))?.average ?? null, ratingCount: ratingMap.get(String(t._id))?.count ?? 0,
         createdAt: t.createdAt, category: t.category, fileType: t.fileType,
       })),
       generatedAt: new Date().toISOString(),
