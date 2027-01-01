@@ -22,7 +22,7 @@ const upload = multer({
 });
 
 function delvaConfig() {
-  const baseUrl = process.env.DELVA_API_BASE_URL?.replace(/\\/+$/, '');
+  const baseUrl = process.env.DELVA_API_BASE_URL?.replace(/\/+$/, '');
   const token = process.env.DELVA_API_TOKEN;
   if (!baseUrl || !token) {
     throw new AppError('DELVA is not configured on the Flowva server yet.', 503);
