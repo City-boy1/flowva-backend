@@ -82,7 +82,7 @@ const adminService = {
       prisma.user.findMany({
         where, skip: (page - 1) * limit, take: limit,
         orderBy: { createdAt: 'desc' },
-        select: { id: true, name: true, email: true, role: true, status: true, country: true, isEarlyAdopter: true, createdAt: true },
+        select: { id: true, name: true, email: true, role: true, status: true, country: true, isEarlyAdopter: true, isCreatorVerified: true, createdAt: true },
       }),
       prisma.user.count({ where }),
     ]);
@@ -340,6 +340,20 @@ router.patch('/users/:id/unsuspend', asyncHandler(async (req: Request, res: Resp
   const user = await adminService.unsuspendUser(req.params.id);
   res.json({ success: true, user });
 }));
+
+router.patch('/users/:id/creator-verification', asyncHandler(async (req: Request, res: Response) => {
+  const { isVerified } = z.object({ isVerified: z.boolean() }).parse(req.body);
+  const user = await prisma.user.findUnique({ where: { id: req.params.id }, select: { id: true, role: true } });
+  if (!user) throw new AppError('User not found', 404);
+  if (user.role !== 'CREATOR') throw new AppError('Only creator accounts can be verified', 400);
+  const updated = await prisma.user.update({
+    where: { id: req.params.id },
+    data: { isCreatorVerified: isVerified },
+    select: { id: true, name: true, role: true, isCreatorVerified: true },
+  });
+  res.json({ success: true, user: updated });
+}));
+
 
 router.patch('/users/:id/role', asyncHandler(async (req: Request, res: Response) => {
   const { role } = z.object({ role: z.enum(['BUYER', 'CREATOR']) }).parse(req.body);
