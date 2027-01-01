@@ -21,7 +21,8 @@ export const homepageController = {
       res.json({ success: true, products: [] });
       return;
     }
-    const products = await homepageService.searchTemplates(query, Number(req.query.limit) || 24);
+    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    const products = await homepageService.searchTemplates(query, Number(req.query.limit) || 24, category);
     res.json({ success: true, products });
   }),
 };
