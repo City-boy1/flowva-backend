@@ -21,6 +21,7 @@ model User {
   emailVerified       Boolean        @default(false)
   emailVerifyToken    String?
   isEarlyAdopter      Boolean        @default(false)
+  isCreatorVerified   Boolean        @default(false)
   passwordHash        String
   passwordResetExpiry DateTime?
   passwordResetToken  String?
@@ -496,6 +497,21 @@ model RoleRequest {
 
   @@index([userId])
   @@index([status])
+}
+
+model FileType {
+  id             String   @id @default(cuid())
+  extension      String   @unique
+  name           String
+  category       String
+  iconUrl        String?
+  iconKey        String?
+  sortOrder      Int      @default(0)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([category, sortOrder])
 }
 
 model TemplateInterest {
