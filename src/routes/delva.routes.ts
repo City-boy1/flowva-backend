@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { Request, Response, NextFunction } from 'express';
+import type { Request as ExpressRequest, Response as ExpressResponse, NextFunction } from 'express';
 import multer from 'multer';
 import { Readable } from 'node:stream';
 import jwt from 'jsonwebtoken';
@@ -30,14 +30,14 @@ function delvaConfig() {
   return { baseUrl, token };
 }
 
-function ensureGenerationEnabled(_req: Request, _res: Response, next: NextFunction) {
+function ensureGenerationEnabled(_req: ExpressRequest, _res: ExpressResponse, next: NextFunction) {
   if (process.env.DELVA_GENERATION_ENABLED !== 'true') {
     return next(new AppError('DELVA generation is not enabled yet. Credits and usage controls must be connected first.', 503));
   }
   next();
 }
 
-function authenticateDelva(req: Request, _res: Response, next: NextFunction) {
+function authenticateDelva(req: ExpressRequest, _res: ExpressResponse, next: NextFunction) {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) return next(new AppError('Authentication required.', 401));
   const token = header.slice(7);
@@ -67,7 +67,7 @@ function authenticateDelva(req: Request, _res: Response, next: NextFunction) {
   }
 }
 
-async function callDelva(path: string, init: RequestInit, timeoutMs = 30_000): Promise<Response> {
+async function callDelva(path: string, init: RequestInit, timeoutMs = 30_000): Promise<globalThis.Response> {
   const { baseUrl, token } = delvaConfig();
   try {
     return await fetch(baseUrl + path, {
@@ -83,7 +83,7 @@ async function callDelva(path: string, init: RequestInit, timeoutMs = 30_000): P
   }
 }
 
-async function readDelvaJson(response: Response): Promise<any> {
+async function readDelvaJson(response: globalThis.Response): Promise<any> {
   let payload: any = null;
   try { payload = await response.json(); } catch { /* handled below */ }
   if (!response.ok) {
