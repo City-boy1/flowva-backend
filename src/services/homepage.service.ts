@@ -94,11 +94,25 @@ export const homepageService = {
     }));
   },
 
-  async searchTemplates(query: string, limit = 24) {
+  async searchTemplates(query: string, limit = 24, category?: string) {
     const safeQuery = query.trim();
-    if (!safeQuery) return [];
-    const docs = await Template.find({ status: 'APPROVED', $text: { $search: safeQuery } })
-      .sort({ score: { $meta: 'textScore' }, createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 50)).lean();
+    const selectedCategory = category
+      ? MARKET_CATEGORIES.find(item => item.key === category.toLowerCase() || item.label.toLowerCase() === category.toLowerCase())
+      : undefined;
+    if (!safeQuery && !selectedCategory) return [];
+
+    const clauses: any[] = [{ status: 'APPROVED' }];
+    if (safeQuery) clauses.push({ $text: { $search: safeQuery } });
+    if (selectedCategory) {
+      const patterns = selectedCategory.match.map(term => new RegExp(term, 'i'));
+      clauses.push({ $or: [{ category: { $in: patterns } }, { tags: { $in: patterns } }] });
+    }
+    const filter = clauses.length === 1 ? clauses[0] : { $and: clauses };
+    let queryBuilder = Template.find(filter);
+    queryBuilder = safeQuery
+      ? queryBuilder.sort({ score: { $meta: 'textScore' }, createdAt: -1 })
+      : queryBuilder.sort({ createdAt: -1 });
+    const docs = await queryBuilder.limit(Math.min(Math.max(limit, 1), 50)).lean();
     const creatorIds = [...new Set(docs.map((t: any) => String(t.creatorId)))];
     const creators = creatorIds.length ? await prisma.user.findMany({
       where: { id: { in: creatorIds } }, select: { id: true, name: true, avatarUrl: true },
@@ -110,5 +124,5 @@ export const homepageService = {
       price: t.priceLocal, currency: t.currency, creator: creatorMap.get(String(t.creatorId)) ?? null,
       salesCount: t.salesCount ?? 0, rating: t.rating ?? null, category: t.category,
     }));
-  },
+  }
 };
