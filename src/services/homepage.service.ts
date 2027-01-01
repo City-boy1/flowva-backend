@@ -45,7 +45,7 @@ export const homepageService = {
     const categoryDocs = await Template.find({ status: 'APPROVED' }).select('category tags priceLocal currency creatorCountry').lean();
     const categoryStats = MARKET_CATEGORIES.map(category => {
       const matching = categoryDocs.filter((doc: any) => categoryMatch(doc.category, doc.tags ?? [], category.match));
-      const ghPrices = matching.filter((doc: any) => doc.currency === 'GHS' || doc.creatorCountry === 'GH').map((doc: any) => Number(doc.priceLocal)).filter(Number.isFinite);
+      const ghPrices = matching.filter((doc: any) => doc.currency === 'GHS').map((doc: any) => Number(doc.priceLocal)).filter(Number.isFinite);
       return { key: category.key, name: category.label, description: category.description, count: matching.length,
         minimumPrice: ghPrices.length ? Math.min(...ghPrices) : null, currency: 'GHS' };
     });
