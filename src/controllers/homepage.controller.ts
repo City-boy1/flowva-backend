@@ -17,11 +17,11 @@ export const homepageController = {
   }),
   search: asyncHandler(async (req: Request, res: Response) => {
     const query = typeof req.query.q === 'string' ? req.query.q : '';
-    if (!query.trim()) {
+    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    if (!query.trim() && !category) {
       res.json({ success: true, products: [] });
       return;
     }
-    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
     const products = await homepageService.searchTemplates(query, Number(req.query.limit) || 24, category);
     res.json({ success: true, products });
   }),
