@@ -69,6 +69,23 @@ export const homepageService = {
     });
   },
 
+  async listProducts(limit = 24) {
+    const docs = await Template.find({ status: 'APPROVED' }).sort({ createdAt: -1 })
+      .limit(Math.min(Math.max(limit, 1), 50)).lean();
+    const creatorIds = [...new Set(docs.map((t: any) => String(t.creatorId)))];
+    const creators = creatorIds.length ? await prisma.user.findMany({
+      where: { id: { in: creatorIds } }, select: { id: true, name: true, avatarUrl: true },
+    }) : [];
+    const creatorMap = new Map(creators.map(c => [c.id, c]));
+    return docs.map((t: any) => ({
+      id: String(t._id), title: t.title, thumbnailUrl: t.previewUrl ?? null,
+      previewUrl: t.previewUrl ?? null, previewVideoUrl: t.previewVideoUrl ?? null,
+      price: t.priceLocal, currency: t.currency, creator: creatorMap.get(String(t.creatorId)) ?? null,
+      salesCount: t.salesCount ?? 0, rating: t.rating ?? null, ratingCount: t.ratingCount ?? 0,
+      createdAt: t.createdAt, category: t.category, fileType: t.fileType,
+    }));
+  },
+
   async searchTemplates(query: string, limit = 24) {
     const safeQuery = query.trim();
     if (!safeQuery) return [];
