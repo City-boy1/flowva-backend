@@ -48,7 +48,7 @@ router.get('/credits', generalRateLimit, async (req, res, next) => {
       select: { type: true, delta: true, balanceAfter: true, createdAt: true },
     });
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ success: true, data: { balance: account.balance, recentTransactions } });
+    res.json({ success: true, data: { balance: account.balance, generationEnabled: process.env.DELVA_GENERATION_ENABLED === 'true', recentTransactions } });
   } catch (error) { next(error); }
 });
 
