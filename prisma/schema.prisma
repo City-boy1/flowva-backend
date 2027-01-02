@@ -55,6 +55,11 @@ model User {
   groupMemberships GroupMembership[]
   chatMessages ChatMessage[]
   messageReactions MessageReaction[] 
+  delvaEditorProjects DelvaEditorProject[]
+  delvaCreditAccount DelvaCreditAccount?
+  delvaCreditLedger DelvaCreditLedger[]
+  delvaGenerationJobs DelvaGenerationJob[]
+  delvaChats DelvaChat[]
 
   @@index([email])
   @@index([role])
@@ -523,4 +528,92 @@ model TemplateInterest {
 
   @@unique([userId, mongoTemplateId])
   @@index([mongoTemplateId])
+}
+
+model DelvaEditorProject {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  payload   Json
+  thumbnail String?  @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+}
+
+model DelvaCreditAccount {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  balance   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ledger    DelvaCreditLedger[]
+
+  @@index([balance])
+}
+
+model DelvaCreditLedger {
+  id           String             @id @default(cuid())
+  userId       String
+  accountId    String
+  type         String
+  delta        Int
+  balanceAfter Int
+  reference    String             @unique
+  metadata     Json?
+  createdAt    DateTime           @default(now())
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account      DelvaCreditAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([accountId, createdAt])
+}
+
+model DelvaGenerationJob {
+  id          String   @id @default(cuid())
+  userId      String
+  requestKey  String   @unique
+  promptId    String?  @unique
+  mode        String
+  style       String
+  prompt      String   @db.Text
+  duration    String
+  aspectRatio String
+  status      String   @default("SUBMITTING")
+  costCredits Int
+  settings    Json?
+  errorMessage String? @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model DelvaChat {
+  id        String             @id @default(cuid())
+  userId    String
+  title     String
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  DelvaChatMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model DelvaChatMessage {
+  id        String   @id @default(cuid())
+  chatId    String
+  role      String
+  content   String   @db.Text
+  actions   Json?
+  createdAt DateTime @default(now())
+  chat      DelvaChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt])
 }
