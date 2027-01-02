@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { templateService } from '../services/template.service.js';
 import { delvaCreditService } from '../services/delva-credit.service.js';
+import { normalizeCountryCode } from '../config/payments.config.js';
 import { z } from 'zod';
 import prisma from '../db/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -41,7 +42,7 @@ router.get('/me', generalRateLimit, async (req, res, next) => {
 router.get('/credits/packs', generalRateLimit, async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { country: true } });
-    const defaultCurrency = user?.country?.toUpperCase() === 'GH' ? 'GHS' : 'USD';
+    const defaultCurrency = normalizeCountryCode(user?.country || '') === 'GH' ? 'GHS' : 'USD';
     const currency = String(req.query.currency || defaultCurrency).toUpperCase();
     res.setHeader('Cache-Control', 'no-store');
     res.json({ success: true, data: { currency, packs: delvaCreditService.listPacks(currency) } });
