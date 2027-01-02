@@ -18,7 +18,8 @@
     "prisma:studio": "prisma studio",
     "lint": "eslint src --ext .ts",
     "format": "prettier --write src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prestart": "prisma migrate deploy"
   },
   "dependencies": {
     "@getbrevo/brevo": "^5.0.4",
