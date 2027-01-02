@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import multer from 'multer';
+import { templateService } from '../services/template.service.js';
 import { z } from 'zod';
 import prisma from '../db/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -7,6 +9,8 @@ import { authenticateDelva } from './delva.routes.js';
 
 const router = Router();
 router.use(authenticateDelva);
+const templateUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 70 * 1024 * 1024, files: 2 } });
+
 
 const projectSchema = z.object({
   title: z.string().trim().min(1).max(90),
@@ -178,6 +182,43 @@ router.post('/chats/:id/messages', generalRateLimit, async (req, res, next) => {
     });
     await prisma.delvaChat.update({ where: { id: chat.id }, data: { updatedAt: new Date() } });
     res.status(201).json({ success: true, data: message });
+  } catch (error) { next(error); }
+});
+
+
+router.post('/templates/publish', generalRateLimit, templateUpload.fields([
+  { name: 'file', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 },
+]), async (req, res, next) => {
+  try {
+    if (!['CREATOR', 'ADMIN'].includes(req.user!.role)) throw new AppError('A creator account is required to publish templates.', 403);
+    const schema = z.object({
+      title: z.string().trim().min(3).max(150),
+      description: z.string().trim().min(10).max(2000),
+      category: z.string().trim().min(2).max(60),
+      priceLocal: z.preprocess(Number, z.number().min(0.01)),
+      priceUSD: z.preprocess(v => v === undefined || v === '' ? undefined : Number(v), z.number().min(0.01).optional()),
+      currency: z.string().length(3).default('USD'),
+      tags: z.preprocess(v => typeof v === 'string' ? JSON.parse(v) : v, z.array(z.string()).max(10)).default([]),
+    });
+    const data = schema.parse(req.body);
+    const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+    const file = files?.file?.[0];
+    const thumbnail = files?.thumbnail?.[0];
+    if (!file || !thumbnail) throw new AppError('The editable .flowva project and a preview thumbnail are required.', 400);
+    if (!file.originalname.toLowerCase().endsWith('.flowva')) throw new AppError('Publish the editable FlowvaCanvas .flowva project, not an MP4 export.', 415);
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(thumbnail.mimetype)) throw new AppError('Thumbnail must be PNG, JPEG or WebP.', 415);
+    const template = await templateService.create(req.user!.id, {
+      ...data,
+      software: ['FlowvaCanvas'],
+      fileBuffer: file.buffer,
+      fileMime: file.mimetype || 'application/octet-stream',
+      fileSizeBytes: file.size,
+      originalName: file.originalname,
+      thumbnailBuffer: thumbnail.buffer,
+      thumbnailMime: thumbnail.mimetype,
+      thumbnailSizeBytes: thumbnail.size,
+    });
+    res.status(201).json({ success: true, data: { id: template.id, title: template.title, status: template.status } });
   } catch (error) { next(error); }
 });
 
