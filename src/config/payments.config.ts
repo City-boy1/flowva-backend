@@ -28,8 +28,18 @@ export const SKRILL_CHECKOUT_COUNTRIES = (process.env.SKRILL_CHECKOUT_COUNTRIES 
   'IL,KW,QA,SA,TR,AE'
 ).split(',').map(c => c.trim().toUpperCase()).filter(Boolean);
 
+const COUNTRY_CODE_ALIASES: Record<string, string> = {
+  GHANA: 'GH', NIGERIA: 'NG', KENYA: 'KE', SOUTH_AFRICA: 'ZA',
+  UNITED_STATES: 'US', USA: 'US', UNITED_KINGDOM: 'GB', UK: 'GB',
+  CANADA: 'CA', AUSTRALIA: 'AU', INDIA: 'IN', GERMANY: 'DE',
+  FRANCE: 'FR', GH: 'GH', NG: 'NG', KE: 'KE', ZA: 'ZA',
+};
+export function normalizeCountryCode(country: string): string {
+  const key = (country || '').trim().toUpperCase().replace(/[ -]+/g, '_');
+  return COUNTRY_CODE_ALIASES[key] || key;
+}
 export function resolveCheckoutProvider(buyerCountry: string): CheckoutProvider {
-  const c = (buyerCountry || '').toUpperCase();
+  const c = normalizeCountryCode(buyerCountry);
   if (PAYSTACK_CHECKOUT_COUNTRIES.includes(c)) return 'PAYSTACK';
   if (SKRILL_CHECKOUT_COUNTRIES.includes(c))   return 'SKRILL';
   throw new AppError('Checkout is not yet available for your country. Please contact support.', 400);
