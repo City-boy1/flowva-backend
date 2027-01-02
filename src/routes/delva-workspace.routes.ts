@@ -31,7 +31,7 @@ router.get('/me', generalRateLimit, async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.id },
-      select: { id: true, name: true, email: true, role: true, avatarUrl: true, country: true },
+      select: { id: true, name: true, email: true, role: true, avatarUrl: true, country: true, bio: true, status: true, emailVerified: true, isEarlyAdopter: true, createdAt: true },
     });
     if (!user) throw new AppError('Account not found.', 404);
     res.setHeader('Cache-Control', 'no-store');
