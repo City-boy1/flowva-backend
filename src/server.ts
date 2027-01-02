@@ -111,7 +111,7 @@ if (process.env.NODE_ENV === 'production') {
 // Raw body preserved for webhook signature verification
 app.use('/api/payments/webhook/paystack', express.raw({ type: '*/*' }));
 app.use(compression());
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '32mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser(process.env.COOKIE_SECRET));
 
