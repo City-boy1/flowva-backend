@@ -50,19 +50,29 @@ const PORT = parseInt(process.env.PORT || '5000', 10);
 // ─── Security ────────────────────────────────────────────────────────────────
 app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-const allowedOrigins = [
-
-  // development
+const allowedOrigins = new Set<string>([
   'http://127.0.0.1:5500',
-
-  // optional localhost support
   'http://localhost:5500',
-];
+  // Temporary development origins: FlowvaMarket Vercel + GitHub Pages editor.
+  'https://flowvamarket.vercel.app',
+  'https://flowvamarket.com',
+  'https://city-boy1.github.io',
+]);
 
-// production frontend
-if (process.env.FRONTEND_URL) allowedOrigins.push(process.env.FRONTEND_URL);
-if (process.env.EDITOR_URL) allowedOrigins.push(process.env.EDITOR_URL);
-if (process.env.DELVA_FRONTEND_URL) allowedOrigins.push(process.env.DELVA_FRONTEND_URL);
+// Comma-separated origin lists support temporary and future custom domains.
+// Keep the legacy single-origin variables for existing Render deployments.
+for (const value of [
+  process.env.FRONTEND_URL,
+  process.env.FRONTEND_URLS,
+  process.env.EDITOR_URL,
+  process.env.EDITOR_URLS,
+  process.env.DELVA_FRONTEND_URL,
+]) {
+  for (const origin of (value || '').split(',')) {
+    const normalized = origin.trim().replace(/\\/$/, '');
+    if (normalized) allowedOrigins.add(normalized);
+  }
+}
 
 app.use(cors({
 
@@ -74,7 +84,7 @@ app.use(cors({
     }
 
     if (
-      allowedOrigins.includes(origin)
+      allowedOrigins.has(origin)
     ) {
       return callback(null, true);
     }
