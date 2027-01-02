@@ -34,7 +34,7 @@ const ZIP_EXTENSIONS = new Set([
   // Mobile
   'plp', 'ibis', 'alm', 'kmproject', 'vnproj',
   // Generic archive fallback
-  'zip', 'rar', '7z',
+  'zip', 'rar', '7z', 'flowva',
 ]);
 
 function resolveFileType(mime: string, originalName: string): 'video' | 'zip' | 'image' | 'pdf' {
