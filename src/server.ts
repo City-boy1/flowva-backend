@@ -30,6 +30,7 @@ import contactRouter from './routes/contact.routes.js';
 import discordRoutes from './routes/discord.routes.js';
 import delvaRoutes from './routes/delva.routes.js';
 import delvaSessionRoutes from './routes/delva-session.routes.js';
+import delvaWorkspaceRoutes from './routes/delva-workspace.routes.js';
 import { startPayoutWorker } from './queues/payout.queue.js';
 
 
@@ -143,6 +144,7 @@ app.use('/api/jobs',      jobRoutes);
 app.use('/api/contact', contactRouter);
 app.use('/api/discord', discordRoutes);
 app.use('/api/delva', delvaSessionRoutes);
+app.use('/api/delva/workspace', delvaWorkspaceRoutes);
 app.use('/api/delva', delvaRoutes);
 
 // Keep-alive for free tier (prevents cold starts killing long uploads)
