@@ -4,6 +4,7 @@ import logger from '../utils/logger.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { emailService } from './email.service.js';
 import { paystackClient } from '../utils/paystack.client.js';
+import { delvaCreditService } from './delva-credit.service.js';
 import { skrillClient } from '../utils/skrill.client.js';
 import {
   getCommissionRate,
@@ -175,6 +176,7 @@ export const paymentService = {
 
     const reference = event.data?.reference as string | undefined;
     if (!reference) return;
+    if (await delvaCreditService.settleWebhook(reference, 'PAYSTACK', Number(event.data?.amount || 0) / 100, String(event.data?.currency || ''))) return;
 
     const eventId = `paystack_${reference}`;
     const existing = await prisma.processedWebhook.findUnique({ where: { eventId } });
@@ -209,6 +211,9 @@ export const paymentService = {
 
     const reference = body.transaction_id;
     if (!reference) return;
+    const creditCurrency = body.currency ?? body.mb_currency ?? '';
+    const creditAmount = parseFloat(body.mb_amount ?? body.amount ?? '0');
+    if (await delvaCreditService.settleWebhook(reference, 'SKRILL', creditAmount, creditCurrency)) return;
 
     const eventId = `skrill_${reference}_${body.mb_transaction_id ?? ''}`;
     const existing = await prisma.processedWebhook.findUnique({ where: { eventId } });
