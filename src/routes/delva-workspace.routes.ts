@@ -17,7 +17,8 @@ const projectSchema = z.object({
 function validProjectPayload(value: unknown): value is Record<string, unknown> & { objects: unknown[] } {
   return !!value && typeof value === 'object' && !Array.isArray(value) &&
     Array.isArray((value as Record<string, unknown>).objects) &&
-    ((value as { objects: unknown[] }).objects.length <= 5000);
+    ((value as { objects: unknown[] }).objects.length <= 5000) &&
+    Buffer.byteLength(JSON.stringify(value), 'utf8') <= 24 * 1024 * 1024;
 }
 
 router.get('/me', generalRateLimit, async (req, res, next) => {
