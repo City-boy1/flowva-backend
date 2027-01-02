@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { templateService } from '../services/template.service.js';
+import { delvaCreditService } from '../services/delva-credit.service.js';
 import { z } from 'zod';
 import prisma from '../db/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -29,11 +30,41 @@ router.get('/me', generalRateLimit, async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.id },
-      select: { id: true, name: true, email: true, role: true, avatarUrl: true },
+      select: { id: true, name: true, email: true, role: true, avatarUrl: true, country: true },
     });
     if (!user) throw new AppError('Account not found.', 404);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ success: true, data: user });
+  } catch (error) { next(error); }
+});
+
+router.get('/credits/packs', generalRateLimit, async (req, res, next) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { country: true } });
+    const defaultCurrency = user?.country?.toUpperCase() === 'GH' ? 'GHS' : 'USD';
+    const currency = String(req.query.currency || defaultCurrency).toUpperCase();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: { currency, packs: delvaCreditService.listPacks(currency) } });
+  } catch (error) { next(error); }
+});
+
+router.post('/credits/checkout', generalRateLimit, async (req, res, next) => {
+  try {
+    const input = z.object({
+      packId: z.string().trim().min(2).max(40),
+      currency: z.string().length(3).transform(value => value.toUpperCase()),
+    }).parse(req.body);
+    const checkout = await delvaCreditService.initialize(req.user!.id, input.packId, input.currency);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(201).json({ success: true, data: checkout });
+  } catch (error) { next(error); }
+});
+
+router.get('/credits/verify/:reference', generalRateLimit, async (req, res, next) => {
+  try {
+    const result = await delvaCreditService.verify(req.user!.id, req.params.reference);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: result });
   } catch (error) { next(error); }
 });
 
