@@ -86,7 +86,7 @@ export const delvaCreditService = {
       if (provider === 'PAYSTACK') {
         const init = await paystackClient.initializeTransaction({
           email: user.email,
-          amount: toSubunit(amount, selectedCurrency),
+          amount: toSubunit(amount),
           currency: selectedCurrency,
           reference,
           callback_url: returnUrl.toString(),
@@ -122,7 +122,7 @@ export const delvaCreditService = {
     if (purchase.provider === 'PAYSTACK') {
       const result = await paystackClient.verifyTransaction(reference);
       if (result?.status === 'success') {
-        if (result.currency !== purchase.currency || Number(result.amount) !== toSubunit(Number(purchase.amount), purchase.currency)) {
+        if (result.currency !== purchase.currency || Number(result.amount) !== toSubunit(Number(purchase.amount))) {
           throw new AppError('Payment amount or currency did not match this credit purchase.', 409);
         }
         await settlePurchase(purchase.id);
