@@ -37,7 +37,7 @@ function ensureGenerationEnabled(_req: ExpressRequest, _res: ExpressResponse, ne
   next();
 }
 
-function authenticateDelva(req: ExpressRequest, _res: ExpressResponse, next: NextFunction) {
+export function authenticateDelva(req: ExpressRequest, _res: ExpressResponse, next: NextFunction) {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) return next(new AppError('Authentication required.', 401));
   const token = header.slice(7);
